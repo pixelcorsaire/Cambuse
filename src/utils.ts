@@ -29,6 +29,10 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const dayLabel = (iso: string) =>
   cap(toDate(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }));
 
+/** "jeudi midi" */
+export const whenLabel = (iso: string, slot: 'lunch' | 'dinner') =>
+  `${toDate(iso).toLocaleDateString('fr-FR', { weekday: 'long' })} ${slot === 'lunch' ? 'midi' : 'soir'}`;
+
 export function weekLabel(monday: string) {
   const a = toDate(monday);
   const b = toDate(addDays(monday, 6));

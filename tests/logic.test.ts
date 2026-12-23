@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lacking, planNeeds, recipeNeeds, shoppingId, shoppingList, toBuy } from '../src/logic.ts';
+import { availableLeftovers, freeSlotsAfter, lacking, leftoverSource, leftoversOf, portionsLeft, planNeeds, recipeNeeds, shoppingId, shoppingList, toBuy } from '../src/logic.ts';
 import { fmtQty, mondayOf, parseQty, weekDays } from '../src/utils.ts';
 
 const sync = { updatedAt: 0, deleted: false, dirty: 0 as const };
@@ -82,4 +82,36 @@ test('semaines du lundi au dimanche, y compris au changement d’année', () => 
   assert.equal(mondayOf('2026-12-27'), '2026-12-21');
   assert.equal(mondayOf('2026-12-21'), '2026-12-21');
   assert.equal(weekDays('2026-12-28')[6], '2027-01-03');
+});
+
+test('restes : rattachés au bon plat, rien à acheter en plus', () => {
+  const cooked = meal('a', '2026-12-23', 'dinner', 'riz', 2);
+  const rest = meal('r', '2026-12-24', 'lunch', 'riz', 0);
+  const later = meal('b', '2026-12-25', 'lunch', 'riz', 2);
+  const meals = [later, rest, cooked];
+  assert.equal(leftoverSource(rest, meals)?.id, 'a');
+  assert.deepEqual(leftoversOf(cooked, meals).map((m) => m.id), ['r']);
+  assert.equal(leftoversOf(later, meals).length, 0);
+  assert.equal(portionsLeft(cooked, meals, 1), 0);
+  assert.equal(portionsLeft({ ...cooked, servings: 1 }, meals, 1), -1);
+  assert.equal(leftoverSource(rest, [rest, later]), undefined);
+  const plan = planNeeds([cooked, rest], recipes, [ing('riz', 0)], '2026-12-23', '2026-12-27');
+  assert.equal(plan.missing.get('riz'), 150);
+  assert.deepEqual(plan.perMeal.get('r'), []);
+});
+
+test('restes : placés aux prochains repas libres, 3 jours maximum', () => {
+  const from = { date: '2026-12-31', slot: 'dinner' as const };
+  const busy = [meal('x', '2027-01-01', 'lunch', null)];
+  assert.deepEqual(freeSlotsAfter(from, [])[0], { date: '2027-01-01', slot: 'lunch' });
+  assert.deepEqual(freeSlotsAfter(from, busy).slice(0, 2), [{ date: '2027-01-01', slot: 'dinner' }, { date: '2027-01-02', slot: 'lunch' }]);
+  assert.deepEqual(freeSlotsAfter(from, []).at(-1), { date: '2027-01-03', slot: 'dinner' });
+});
+
+test('restes : proposés seulement s’il reste une portion et que le plat est récent', () => {
+  const a = meal('a', '2026-12-23', 'dinner', 'riz', 2);
+  const at = { date: '2026-12-24', slot: 'dinner' as const };
+  assert.deepEqual(availableLeftovers(at, [a], 1).map((m) => m.id), ['a']);
+  assert.equal(availableLeftovers(at, [a, meal('r', '2026-12-24', 'lunch', 'riz', 0)], 1).length, 0);
+  assert.equal(availableLeftovers({ date: '2026-12-27', slot: 'lunch' }, [a], 1).length, 0);
 });

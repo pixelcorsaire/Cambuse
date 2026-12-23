@@ -1,4 +1,5 @@
-import type { Ingredient, Line, Meal, Recipe, ShoppingItem } from './db';
+import type { Ingredient, Line, Meal, Recipe, ShoppingItem, Slot } from './db';
+import { addDays } from './utils.ts';
 
 /** Calculs purs (sans base de données ni écran), testés dans tests/logic.test.ts. */
 
@@ -15,6 +16,50 @@ export function recipeNeeds(recipe: Pick<Recipe, 'lines' | 'servings'>, servings
 const slotRank = { lunch: 0, dinner: 1 };
 export const byTime = (a: Meal, b: Meal) =>
   a.date.localeCompare(b.date) || slotRank[a.slot] - slotRank[b.slot] || a.id.localeCompare(b.id);
+
+// ---------- Restes ----------
+
+export interface When { date: string; slot: Slot }
+
+const compareWhen = (a: When, b: When) => a.date.localeCompare(b.date) || slotRank[a.slot] - slotRank[b.slot];
+
+/** Un repas de restes reprend un plat, mais avec 0 portion à préparer. */
+export const isLeftover = (m: Meal) => m.recipeId !== null && m.servings === 0;
+
+/** Le repas dont proviennent ces restes : la dernière fois que ce plat est préparé avant. */
+export const leftoverSource = (meal: Meal, meals: Meal[]): Meal | undefined =>
+  meals.filter((m) => m.recipeId === meal.recipeId && m.servings > 0 && compareWhen(m, meal) < 0).sort(byTime).at(-1);
+
+/** Les repas de restes qui proviennent de ce repas. */
+export const leftoversOf = (source: Meal, meals: Meal[]) =>
+  meals.filter((m) => isLeftover(m) && m.recipeId === source.recipeId && leftoverSource(m, meals)?.id === source.id);
+
+/** Portions encore disponibles après ce repas et ses restes déjà prévus (négatif s'il en manque). */
+export const portionsLeft = (source: Meal, meals: Meal[], people: number) =>
+  source.servings - people * (1 + leftoversOf(source, meals).length);
+
+/** Durée raisonnable de conservation d'un plat cuisiné au frigo. */
+const LEFTOVER_DAYS = 3;
+
+/** Les prochains repas encore libres après celui-ci, dans la limite de conservation. */
+export function freeSlotsAfter(from: When, meals: Meal[]): When[] {
+  const taken = new Set(meals.map((m) => m.date + m.slot));
+  const out: When[] = [];
+  for (let d = 0; d <= LEFTOVER_DAYS; d++) {
+    for (const slot of ['lunch', 'dinner'] as const) {
+      const w = { date: addDays(from.date, d), slot };
+      if (compareWhen(w, from) > 0 && !taken.has(w.date + slot)) out.push(w);
+    }
+  }
+  return out;
+}
+
+/** Plats préparés peu avant ce repas dont il reste au moins de quoi manger une fois. */
+export const availableLeftovers = (at: When, meals: Meal[], people: number) =>
+  meals.filter((m) => m.recipeId && m.servings > 0 && compareWhen(m, at) < 0 && m.date >= addDays(at.date, -LEFTOVER_DAYS)
+    && portionsLeft(m, meals, people) >= people).sort(byTime);
+
+// ---------- Besoins ----------
 
 export interface Plan {
   /** Ce qui manque au total, par ingrédient (hors stock minimum). */

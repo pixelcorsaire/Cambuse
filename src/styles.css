@@ -271,3 +271,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .line-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .line-qty { width: 84px; flex: none; text-align: right; }
 .line-unit { width: 26px; flex: none; font-size: 0.85rem; }
+
+/* ---------- Restes ---------- */
+.leftover-select { width: auto; max-width: 60%; }
+.btn.leftover { text-align: left; justify-content: flex-start; border-color: var(--accent); }

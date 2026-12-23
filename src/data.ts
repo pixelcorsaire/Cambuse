@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Ingredient, type Line, type Meal, type Recipe, type ShoppingItem, type TableName } from './db';
-import { recipeNeeds, shoppingId, type ShoppingLine } from './logic';
+import { recipeNeeds, shoppingId, type ShoppingLine, type When } from './logic';
 import { scheduleSync } from './sync';
 import { addDays, uid } from './utils';
 
@@ -60,6 +60,11 @@ export async function saveMeal(m: Editable<Meal>) {
 export async function softDelete(table: TableName, id: string) {
   await db.table(table).update(id, { deleted: true, ...touch() });
   scheduleSync();
+}
+
+/** Prévoit les restes d'un plat à ces repas. */
+export async function addLeftovers(recipeId: string, slots: When[]) {
+  for (const w of slots) await saveMeal({ id: uid(), ...w, recipeId, label: '', servings: 0, cooked: false, used: [] });
 }
 
 // ---------- Stock ----------
@@ -161,5 +166,5 @@ export async function putAway() {
 
 // ---------- Préférence locale ----------
 
-export const getPeople = () => Number(localStorage.getItem('people')) || 2;
+export const getPeople = () => Number(localStorage.getItem('people')) || 1;
 export const setPeople = (n: number) => localStorage.setItem('people', String(n));

@@ -15,7 +15,7 @@ export function Settings() {
           <span className="field-label">Nombre de personnes habituel</span>
           <PeopleStepper value={people} onChange={(n) => { setPeople(n); setCount(n); }} />
         </div>
-        <p className="hint">Proposé pour chaque nouveau repas ; tu peux le changer repas par repas.</p>
+        <p className="hint">Si tu prépares plus de portions que ça, Cambuse te propose de manger les restes aux repas suivants.</p>
       </section>
       <SyncCard />
       <DataCard />

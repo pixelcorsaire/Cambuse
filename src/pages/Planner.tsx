@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import type { Meal, Slot } from '../db';
-import { cookMeal, copyPreviousWeek, getPeople, saveMeal, softDelete, uncookMeal, type Data } from '../data';
+import { addLeftovers, cookMeal, copyPreviousWeek, getPeople, saveMeal, softDelete, uncookMeal, type Data } from '../data';
 import { ConfirmButton, Modal, PeopleStepper } from '../components/ui';
-import { byTime, lacking, planNeeds, recipeNeeds, type Plan } from '../logic';
-import { addDays, dayLabel, fmtQty, mondayOf, norm, todayISO, uid, weekDays, weekLabel } from '../utils';
+import {
+  availableLeftovers, byTime, freeSlotsAfter, isLeftover, lacking, leftoversOf, leftoverSource, planNeeds, portionsLeft, recipeNeeds, type Plan, type When,
+} from '../logic';
+import { addDays, dayLabel, fmtQty, mondayOf, norm, todayISO, uid, weekDays, weekLabel, whenLabel } from '../utils';
 
 const SLOTS: Array<{ id: Slot; label: string }> = [{ id: 'lunch', label: 'Midi' }, { id: 'dinner', label: 'Soir' }];
 const FAR = '9999-12-31';
@@ -66,20 +68,46 @@ export function Planner({ data, monday, setMonday }: { data: Data; monday: strin
 }
 
 const slotLabel = (s: Slot) => (s === 'lunch' ? 'midi' : 'soir');
+const portionsText = (n: number) => `${n} portion${n > 1 ? 's' : ''}`;
+
+/** D'où viennent ces restes, ou ce qui cloche. */
+function leftoverText(meal: Meal, meals: Meal[]) {
+  const source = leftoverSource(meal, meals);
+  if (!source) return '⚠️ Ce plat n’est pas préparé avant';
+  const from = `Préparé ${whenLabel(source.date, source.slot)}`;
+  return portionsLeft(source, meals, getPeople()) < 0 ? `${from} · ⚠️ pas assez de portions` : from;
+}
+
+const whenKey = (w: When) => `${w.date} ${w.slot}`;
+
+/** Choix du repas où manger une portion de restes. */
+function LeftoverSelect({ label, slots, value, none, onChange }: { label: string; slots: When[]; value: string; none: string; onChange: (w: When | null) => void }) {
+  return (
+    <label className="field-row">
+      <span className="field-label">{label}</span>
+      <select className="leftover-select" value={value} onChange={(e) => onChange(slots.find((w) => whenKey(w) === e.target.value) ?? null)}>
+        <option value="">{none}</option>
+        {slots.map((w) => <option key={whenKey(w)} value={whenKey(w)}>{whenLabel(w.date, w.slot)}</option>)}
+      </select>
+    </label>
+  );
+}
+
 const missingText = (n: number) => (n ? `🛒 ${n} à acheter` : '✓ Tout est en stock');
 
 function MealRow({ meal, data, plan, today, onOpen }: { meal: Meal; data: Data; plan: Plan; today: string; onOpen: () => void }) {
   const recipe = meal.recipeId ? data.recipeMap.get(meal.recipeId) : undefined;
-  const due = recipe && !meal.cooked && meal.date <= today;
-  const status = !recipe ? null
+  const rest = isLeftover(meal);
+  const due = recipe && !rest && !meal.cooked && meal.date <= today;
+  const status = !recipe || rest ? null
     : meal.cooked ? '✓ Cuisiné'
     : meal.date < today ? 'Tu l’as cuisiné ?'
     : missingText(plan.perMeal.get(meal.id)?.length ?? 0);
   return (
     <div className={`meal${meal.cooked ? ' cooked' : ''}`}>
       <button className="meal-main" onClick={onOpen}>
-        <span className="meal-name"><span aria-hidden>{recipe?.icon ?? '📝'}</span> {recipe?.name ?? meal.label}</span>
-        {recipe && <span className="meal-sub">{meal.servings} pers. · {status}</span>}
+        <span className="meal-name"><span aria-hidden>{rest ? '🥡' : recipe?.icon ?? '📝'}</span> {rest && 'Restes : '}{recipe?.name ?? meal.label}</span>
+        {recipe && <span className="meal-sub">{rest ? leftoverText(meal, data.meals) : `${portionsText(meal.servings)} · ${status}`}</span>}
       </button>
       {due && <button className="btn small" onClick={() => void cookMeal(meal.id)}>Cuisiné</button>}
     </div>
@@ -88,7 +116,21 @@ function MealRow({ meal, data, plan, today, onOpen }: { meal: Meal; data: Data; 
 
 function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Plan; date: string; slot: Slot; onClose: () => void }) {
   const [q, setQ] = useState('');
-  const [servings, setServings] = useState(getPeople());
+  const people = getPeople();
+  const [servings, setServings] = useState(people);
+  /** Choix fait pour chaque portion de restes : un repas, ou null pour ne pas la prévoir. */
+  const [chosen, setChosen] = useState<Record<number, When | null>>({});
+  const free = freeSlotsAfter({ date, slot }, data.meals);
+  const count = Math.min(free.length, Math.max(0, Math.floor(servings / people) - 1));
+  // Sans choix de ta part, chaque portion prend le premier repas libre restant.
+  const taken = new Set(Object.entries(chosen).filter(([i, w]) => w && Number(i) < count).map(([, w]) => whenKey(w!)));
+  const rests = Array.from({ length: count }, (_, i) => {
+    if (i in chosen) return chosen[i];
+    const w = free.find((x) => !taken.has(whenKey(x))) ?? null;
+    if (w) taken.add(whenKey(w));
+    return w;
+  });
+  const leftovers = availableLeftovers({ date, slot }, data.meals, people);
   const list = data.recipes
     .filter((r) => norm(r.name).includes(norm(q)))
     // Ce qui restera une fois les repas déjà prévus cuisinés : les plats faisables sans courses d'abord.
@@ -97,6 +139,7 @@ function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Pla
 
   async function add(recipeId: string | null, label: string) {
     await saveMeal({ id: uid(), date, slot, recipeId, label, servings, cooked: false, used: [] });
+    if (recipeId) await addLeftovers(recipeId, rests.filter((w) => w !== null));
     onClose();
   }
 
@@ -104,7 +147,17 @@ function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Pla
     <Modal title={`${dayLabel(date)}, ${slotLabel(slot)}`} onClose={onClose}>
       <div className="form">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher, ou écrire « Restaurant », « Restes »…" aria-label="Chercher un plat ou écrire un texte libre" maxLength={60} />
-        <div className="field-row"><span className="field-label">Pour</span><PeopleStepper value={servings} onChange={setServings} /></div>
+        {!q.trim() && leftovers.map((m) => (
+          <button key={m.id} className="btn leftover" onClick={async () => { await addLeftovers(m.recipeId!, [{ date, slot }]); onClose(); }}>
+            🥡 Finir les restes : {data.recipeMap.get(m.recipeId!)?.name} ({whenLabel(m.date, m.slot)})
+          </button>
+        ))}
+        <div className="field-row"><span className="field-label">Je prépare</span><PeopleStepper portions value={servings} onChange={setServings} /></div>
+        {rests.map((w, i) => (
+          <LeftoverSelect key={i} label={count > 1 ? `🥡 Restes, portion ${i + 1}` : '🥡 Manger les restes'} none="Ne pas prévoir"
+            slots={free.filter((x) => !rests.some((y, j) => j !== i && j in chosen && y && whenKey(y) === whenKey(x)))}
+            value={w ? whenKey(w) : ''} onChange={(v) => setChosen((c) => ({ ...c, [i]: v }))} />
+        ))}
         {q.trim() && <button className="btn" onClick={() => void add(null, q.trim())}>📝 Noter « {q.trim()} » sans ingrédients</button>}
         <ul className="tx-list">
           {list.map(({ r, lack }) => (
@@ -132,10 +185,14 @@ function MealDetail({ meal, data, plan, onClose }: { meal: Meal; data: Data; pla
     const { updatedAt: _u, deleted: _d, dirty: _s, ...rest } = meal;
     void saveMeal({ ...rest, ...patch });
   };
-  const lines = !recipe ? [] : meal.cooked ? meal.used : recipeNeeds(recipe, meal.servings);
+  const rest = isLeftover(meal);
+  const linked = rest ? [] : leftoversOf(meal, data.meals);
+  const people = getPeople();
+  const free = recipe && !rest && portionsLeft(meal, data.meals, people) >= people ? freeSlotsAfter(meal, data.meals) : [];
+  const lines = !recipe || rest ? [] : meal.cooked ? meal.used : recipeNeeds(recipe, meal.servings);
 
   return (
-    <Modal title={recipe ? `${recipe.icon} ${recipe.name}` : meal.label} onClose={onClose}>
+    <Modal title={recipe ? `${rest ? '🥡 Restes :' : recipe.icon} ${recipe.name}` : meal.label} onClose={onClose}>
       <div className="form">
         <div className="row2">
           <label className="field"><span>Jour</span>
@@ -147,8 +204,13 @@ function MealDetail({ meal, data, plan, onClose }: { meal: Meal; data: Data; pla
             </select>
           </label>
         </div>
-        {recipe && !meal.cooked && (
-          <div className="field-row"><span className="field-label">Pour</span><PeopleStepper value={meal.servings} onChange={(servings) => update({ servings })} /></div>
+        {rest && <p className="hint">{leftoverText(meal, data.meals)}. Rien à cuisiner ni à acheter pour ce repas.</p>}
+        {recipe && !rest && !meal.cooked && (
+          <div className="field-row"><span className="field-label">Je prépare</span><PeopleStepper portions value={meal.servings} onChange={(servings) => update({ servings })} /></div>
+        )}
+        {linked.length > 0 && <p className="hint">🥡 Restes prévus : {linked.sort(byTime).map((m) => whenLabel(m.date, m.slot)).join(', ')}. Pour changer, touche-les dans la semaine.</p>}
+        {free.length > 0 && (
+          <LeftoverSelect label="🥡 Manger les restes" none="Choisir quand…" slots={free} value="" onChange={(w) => w && void addLeftovers(recipe!.id, [w])} />
         )}
         {recipe && lines.length > 0 && (
           <div>
@@ -170,13 +232,18 @@ function MealDetail({ meal, data, plan, onClose }: { meal: Meal; data: Data; pla
         )}
         {recipe?.notes && <div><h4>Préparation</h4><p className="notes">{recipe.notes}</p></div>}
         <div className="form-actions">
-          <ConfirmButton label="Retirer" message={meal.cooked ? 'Retirer ce repas ? Les ingrédients utilisés ne reviennent pas dans le stock.' : 'Retirer ce repas de la semaine ?'}
-            confirmLabel="Oui, retirer" onConfirm={async () => { await softDelete('meals', meal.id); onClose(); }} />
-          {recipe && (meal.cooked
+          <ConfirmButton label="Retirer" message={meal.cooked ? 'Retirer ce repas ? Les ingrédients utilisés ne reviennent pas dans le stock.' : linked.length ? 'Retirer ce repas et ses restes prévus ?' : 'Retirer ce repas de la semaine ?'}
+            confirmLabel="Oui, retirer" onConfirm={async () => {
+              // Un plat déjà cuisiné laisse de vrais restes : on ne les retire qu'avec un repas pas encore préparé.
+              for (const m of meal.cooked ? [] : linked) await softDelete('meals', m.id);
+              await softDelete('meals', meal.id);
+              onClose();
+            }} />
+          {recipe && !rest && (meal.cooked
             ? <button className="btn" onClick={() => void uncookMeal(meal.id)}>Annuler « cuisiné »</button>
             : <button className="btn primary" onClick={() => { void cookMeal(meal.id); onClose(); }}>C'est cuisiné</button>)}
         </div>
-        {recipe && !meal.cooked && <p className="hint">« C'est cuisiné » retire ces ingrédients de ton stock.</p>}
+        {recipe && !rest && !meal.cooked && <p className="hint">« C'est cuisiné » retire ces ingrédients de ton stock.</p>}
       </div>
     </Modal>
   );

@@ -64,13 +64,14 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/** Nombre de personnes : − 2 + */
-export function PeopleStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+/** Nombre de personnes ou de portions : − 2 + */
+export function PeopleStepper({ value, onChange, portions }: { value: number; onChange: (n: number) => void; portions?: boolean }) {
+  const one = portions ? 'Une portion' : 'Une personne';
   return (
-    <div className="stepper" role="group" aria-label="Nombre de personnes">
-      <button type="button" className="icon-btn" onClick={() => onChange(Math.max(1, value - 1))} disabled={value <= 1} aria-label="Une personne de moins">−</button>
-      <span className="stepper-value">{value} <span className="muted">pers.</span></span>
-      <button type="button" className="icon-btn" onClick={() => onChange(value + 1)} aria-label="Une personne de plus">+</button>
+    <div className="stepper" role="group" aria-label={portions ? 'Nombre de portions' : 'Nombre de personnes'}>
+      <button type="button" className="icon-btn" onClick={() => onChange(Math.max(1, value - 1))} disabled={value <= 1} aria-label={`${one} de moins`}>−</button>
+      <span className="stepper-value">{value} <span className="muted">{portions ? (value > 1 ? 'portions' : 'portion') : 'pers.'}</span></span>
+      <button type="button" className="icon-btn" onClick={() => onChange(value + 1)} aria-label={`${one} de plus`}>+</button>
     </div>
   );
 }

@@ -49,6 +49,7 @@ export interface Meal extends SyncFields {
   recipeId: string | null;
   /** Texte libre quand il n'y a pas de plat (restaurant, restes…). */
   label: string;
+  /** Portions à préparer. 0 = on mange les restes d'un repas précédent : rien à cuisiner ni à acheter. */
   servings: number;
   cooked: boolean;
   /** Ce qui a réellement été retiré du stock, pour pouvoir annuler. */
