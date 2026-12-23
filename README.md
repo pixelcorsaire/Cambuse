@@ -1,0 +1,53 @@
+# Cambuse
+
+*Une application Pixel Corsaire.* (La cambuse est le magasin à vivres d'un navire.)
+
+Repas de la semaine, stock de la maison et liste de courses calculée toute seule.
+Même base technique que Butin : PWA installable, **hors ligne d'abord**, synchronisation Supabase facultative. Coût : **0 €**.
+
+## Lancer en local
+
+```powershell
+npm install
+npm run dev
+```
+
+Tests des calculs (stock, besoins, arrondis) : `npm test`.
+
+## Comment ça marche
+
+- **Semaine** : un ou plusieurs plats par midi et par soir, ou un texte libre (« Restaurant »). « Cuisiné » retire les ingrédients du stock (annulable).
+- **Courses** : besoins des repas à venir − stock, arrondis au paquet, plus les stocks minimum et les ajouts à la main. « Ranger mes courses » ajoute les articles cochés au stock.
+- **Stock** : ce que tu as chez toi, avec les quantités, modifiable sur place.
+- **Plats** : ingrédients et quantités pour un nombre de personnes ; mis à l'échelle à chaque repas.
+
+Un repas passé qui n'a pas été marqué « Cuisiné » ne compte plus dans les courses et ne touche pas au stock.
+
+## Activer la synchronisation PC / téléphone
+
+Le projet Supabase de Butin peut être réutilisé (tables préfixées `cambuse_`, même compte pour se connecter) :
+
+1. Supabase > **SQL Editor > New query** : colle `supabase/schema.sql`, puis **Run**.
+2. Copie le `.env` de Butin dans ce dossier (ou remplis `.env.example`).
+3. Relance `npm run dev`, puis connecte-toi dans **Réglages**.
+
+> Ne mets **jamais** la clé `service_role` dans l'application.
+
+En cas de modification du même élément sur deux appareils avant synchro, la plus récente gagne.
+
+## Mettre en ligne et installer sur le téléphone
+
+1. Mets ce dossier sur un dépôt GitHub, puis importe-le dans Vercel (**Add New > Project**).
+2. Ajoute les variables `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY`, puis **Deploy**.
+3. Ouvre l'adresse sur le téléphone : Android, menu ⋮ > **Installer l'application** ; iPhone, Partager > **Sur l'écran d'accueil**.
+
+## Structure
+
+| Fichier | Rôle |
+|---|---|
+| `src/logic.ts` | Calculs purs : besoins, manques, liste de courses |
+| `src/db.ts`, `src/defaults.ts` | Base locale (IndexedDB), rayons, ingrédients et plats de départ |
+| `src/data.ts` | Lecture/écriture, mouvements de stock |
+| `src/sync.ts` | Synchronisation Supabase |
+| `src/pages/*` | Les 5 écrans |
+| `supabase/schema.sql` | Tables et sécurité côté Supabase |
