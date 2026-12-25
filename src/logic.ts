@@ -1,5 +1,6 @@
 import type { Ingredient, Line, Meal, Recipe, ShoppingItem, Slot } from './db';
-import { addDays } from './utils.ts';
+import { AISLES } from './defaults.ts';
+import { addDays, fmtQty } from './utils.ts';
 
 /** Calculs purs (sans base de données ni écran), testés dans tests/logic.test.ts. */
 
@@ -103,6 +104,30 @@ export function planNeeds(
 /** Ingrédients qui manqueraient pour cuisiner ce plat avec le stock donné. */
 export const lacking = (recipe: Recipe, servings: number, stock: Map<string, number>) =>
   recipeNeeds(recipe, servings).filter((l) => l.qty > (stock.get(l.ingredientId) ?? 0));
+
+/** Nombre de portions faisables avec ce stock (0 si le plat n'a pas d'ingrédients : on ne peut pas savoir). */
+export function maxPortions(recipe: Recipe, stock: Map<string, number>) {
+  const perPortion = recipeNeeds(recipe, recipe.servings).filter((l) => l.qty > 0);
+  if (!perPortion.length) return 0;
+  return Math.min(...perPortion.map((l) => Math.floor(((stock.get(l.ingredientId) ?? 0) * recipe.servings) / l.qty + 1e-9)));
+}
+
+/** Stock en texte, avec une demande de recettes, à coller dans une IA. */
+export function stockText(ingredients: Ingredient[], people: number) {
+  // « Maison et hygiène » ne se mange pas.
+  const aisles = AISLES.filter((a) => a.id !== 'maison').flatMap((a) => {
+    const rows = ingredients.filter((i) => i.aisle === a.id && i.stock > 0);
+    return rows.length ? [`${a.name} :\n${rows.map((i) => `- ${i.name} : ${fmtQty(i.stock, i.unit)}`).join('\n')}`] : [];
+  });
+  if (!aisles.length) return '';
+  return [
+    'Voici les ingrédients que j\'ai chez moi :',
+    ...aisles,
+    `Propose-moi 5 recettes simples pour ${people} personne${people > 1 ? 's' : ''}, en utilisant surtout ces ingrédients. `
+      + 'Pour chaque recette, donne les quantités en grammes, millilitres ou pièces, les étapes de préparation, '
+      + 'et signale clairement les ingrédients qu\'il me manque.',
+  ].join('\n\n');
+}
 
 /** Arrondit à ce qu'on peut vraiment acheter : paquets entiers, pièces entières. */
 export function toBuy(qty: number, ing: Pick<Ingredient, 'unit' | 'pack'>) {

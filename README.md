@@ -18,8 +18,8 @@ Tests des calculs (stock, besoins, arrondis) : `npm test`.
 
 - **Semaine** : un ou plusieurs plats par midi et par soir, ou un texte libre (« Restaurant »). « Cuisiné » retire les ingrédients du stock (annulable). Si tu prépares plus de portions que de personnes, tu choisis à quel repas manger les **restes** (dans les 3 jours), sans rien ajouter aux courses.
 - **Courses** : besoins des repas à venir − stock, arrondis au paquet, plus les stocks minimum et les ajouts à la main. « Ranger mes courses » ajoute les articles cochés au stock.
-- **Stock** : ce que tu as chez toi, avec les quantités, modifiable sur place.
-- **Plats** : ingrédients et quantités pour un nombre de personnes ; mis à l'échelle à chaque repas.
+- **Stock** : ce que tu as chez toi, avec les quantités, modifiable sur place. « Exporter pour une IA » donne la liste en texte, avec une demande de recettes.
+- **Plats** : ingrédients et quantités pour un nombre de personnes ; mis à l'échelle à chaque repas. « Faisables » montre les plats possibles avec le stock actuel, et ceux à qui il manque 1 ou 2 ingrédients.
 
 Un repas passé qui n'a pas été marqué « Cuisiné » ne compte plus dans les courses et ne touche pas au stock.
 

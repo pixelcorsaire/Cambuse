@@ -275,3 +275,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 /* ---------- Restes ---------- */
 .leftover-select { width: auto; max-width: 60%; }
 .btn.leftover { text-align: left; justify-content: flex-start; border-color: var(--accent); }
+
+/* ---------- Export et plats faisables ---------- */
+.export-text { min-height: 45dvh; line-height: 1.45; }
+.tx-sub.wrap { white-space: normal; }

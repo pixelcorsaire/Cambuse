@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availableLeftovers, freeSlotsAfter, lacking, leftoverSource, leftoversOf, portionsLeft, planNeeds, recipeNeeds, shoppingId, shoppingList, toBuy } from '../src/logic.ts';
+import { availableLeftovers, freeSlotsAfter, lacking, leftoverSource, leftoversOf, maxPortions, portionsLeft, planNeeds, recipeNeeds, shoppingId, shoppingList, stockText, toBuy } from '../src/logic.ts';
 import { fmtQty, mondayOf, parseQty, weekDays } from '../src/utils.ts';
 
 const sync = { updatedAt: 0, deleted: false, dirty: 0 as const };
@@ -114,4 +114,24 @@ test('restes : proposés seulement s’il reste une portion et que le plat est r
   assert.deepEqual(availableLeftovers(at, [a], 1).map((m) => m.id), ['a']);
   assert.equal(availableLeftovers(at, [a, meal('r', '2026-12-24', 'lunch', 'riz', 0)], 1).length, 0);
   assert.equal(availableLeftovers({ date: '2026-12-27', slot: 'lunch' }, [a], 1).length, 0);
+});
+
+test('portions faisables : limitées par l’ingrédient le plus rare', () => {
+  const pates = recipes.get('pates')!; // 100 g de pâtes et 50 de crème par portion
+  assert.equal(maxPortions(pates, new Map([['pates', 1000], ['creme', 150]])), 3);
+  assert.equal(maxPortions(pates, new Map([['pates', 1000]])), 0);
+  assert.equal(maxPortions({ ...pates, lines: [] }, new Map([['pates', 1000]])), 0);
+  assert.equal(maxPortions(rec('x', 3, { a: 1 }), new Map([['a', 1]])), 3);
+});
+
+test('export : seulement ce qui est en stock et se mange, classé par rayon', () => {
+  const list = [
+    ing('Riz', 1500, { aisle: 'epicerie' }), ing('Oignons', 3, { aisle: 'legumes', unit: 'pc' }),
+    ing('Vide', 0, { aisle: 'epicerie' }), ing('Éponges', 2, { aisle: 'maison', unit: 'pc' }),
+  ];
+  const text = stockText(list, 1);
+  assert.match(text, /Fruits et légumes :\n- Oignons : 3\n\nÉpicerie salée :\n- Riz : 1,5 kg\n/);
+  assert.match(text, /pour 1 personne,/);
+  assert.doesNotMatch(text, /Vide|Éponges/);
+  assert.equal(stockText([list[2], list[3]], 1), '');
 });
