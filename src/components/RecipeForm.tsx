@@ -1,16 +1,24 @@
 import { useState } from 'react';
 import type { Recipe } from '../db';
+import { RECIPE_CATEGORIES } from '../defaults';
+import { usedCategories } from '../logic';
 import { getPeople, saveRecipe, softDelete, type Data } from '../data';
-import { parseQty, qtyToInput, uid } from '../utils';
+import { norm, parseQty, qtyToInput, uid } from '../utils';
 import { IngredientForm } from './IngredientForm';
-import { IngredientSearch } from './IngredientSearch';
+import { LineEditor } from './LineEditor';
 import { ConfirmButton, Modal, PeopleStepper } from './ui';
+
+/** Choix « Nouvelle catégorie » de la liste. */
+const NEW = '+';
 
 export function RecipeForm({ data, recipe, onClose }: { data: Data; recipe: Recipe | null; onClose: () => void }) {
   const [name, setName] = useState(recipe?.name ?? '');
   const [icon, setIcon] = useState(recipe?.icon ?? '🍽️');
   const [servings, setServings] = useState(recipe?.servings ?? getPeople());
   const [lines, setLines] = useState(recipe?.lines.map((l) => ({ id: l.ingredientId, qty: qtyToInput(l.qty) })) ?? []);
+  const [category, setCategory] = useState(recipe?.category ?? '');
+  /** Nom d'une nouvelle catégorie en cours de saisie. */
+  const [newCategory, setNewCategory] = useState<string | null>(null);
   const [notes, setNotes] = useState(recipe?.notes ?? '');
   const [creating, setCreating] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -19,6 +27,8 @@ export function RecipeForm({ data, recipe, onClose }: { data: Data; recipe: Reci
     setError('');
     setLines((ls) => (ls.some((l) => l.id === id) ? ls : [...ls, { id, qty: '' }]));
   };
+
+  const categories = [...new Set([...RECIPE_CATEGORIES, ...usedCategories(data.recipes), ...(category ? [category] : [])])];
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,7 +40,10 @@ export function RecipeForm({ data, recipe, onClose }: { data: Data; recipe: Reci
       if (!qty) return setError(`Quantité à compléter : ${ing?.name ?? 'ingrédient'}`);
       parsed.push({ ingredientId: l.id, qty });
     }
-    await saveRecipe({ id: recipe?.id ?? uid(), name: name.trim(), icon: icon.trim() || '🍽️', servings, lines: parsed, notes: notes.trim() });
+    const typed = newCategory?.trim() ?? category;
+    // « pates » reprend la catégorie « Pâtes » au lieu d'en créer une deuxième.
+    const finalCategory = categories.find((c) => norm(c) === norm(typed)) ?? typed;
+    await saveRecipe({ id: recipe?.id ?? uid(), name: name.trim(), icon: icon.trim() || '🍽️', servings, lines: parsed, notes: notes.trim(), category: finalCategory || null });
     onClose();
   }
 
@@ -49,33 +62,27 @@ export function RecipeForm({ data, recipe, onClose }: { data: Data; recipe: Reci
           </label>
         </div>
 
+        <label className="field"><span>Catégorie (facultatif)</span>
+          <select value={newCategory === null ? category : NEW} onChange={(e) => {
+            if (e.target.value === NEW) setNewCategory('');
+            else { setNewCategory(null); setCategory(e.target.value); }
+          }}>
+            <option value="">Sans catégorie</option>
+            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            <option value={NEW}>+ Nouvelle catégorie…</option>
+          </select>
+        </label>
+        {newCategory !== null && (
+          <label className="field"><span>Nom de la nouvelle catégorie</span>
+            <input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} maxLength={40} autoFocus />
+          </label>
+        )}
+
         <div className="field-row"><span className="field-label">Quantités pour</span><PeopleStepper value={servings} onChange={setServings} /></div>
 
         <div className="field">
           <span>Ingrédients</span>
-          {lines.length > 0 && (
-            <ul className="line-list">
-              {lines.map((l) => {
-                const ing = data.ingredientMap.get(l.id);
-                if (!ing) return null;
-                return (
-                  <li key={l.id}>
-                    <span className="line-name">{ing.name}</span>
-                    <input className="line-qty" inputMode="decimal" value={l.qty} placeholder="0" autoFocus={!l.qty}
-                      aria-label={`Quantité de ${ing.name}`}
-                      onChange={(e) => { setError(''); setLines((ls) => ls.map((x) => (x.id === l.id ? { ...x, qty: e.target.value } : x))); }} />
-                    <span className="line-unit muted">{ing.unit === 'pc' ? 'pce' : ing.unit}</span>
-                    <button type="button" className="icon-btn small" aria-label={`Retirer ${ing.name}`}
-                      onClick={() => setLines((ls) => ls.filter((x) => x.id !== l.id))}>✕</button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <IngredientSearch
-            ingredients={data.ingredients.filter((i) => !lines.some((l) => l.id === i.id))}
-            placeholder="Ajouter un ingrédient…" onPick={(i) => addLine(i.id)}
-            onUnknown={setCreating} unknownLabel={(n) => `Créer « ${n} »`} />
+          <LineEditor data={data} lines={lines} onChange={(l) => { setError(''); setLines(l); }} onUnknown={setCreating} />
         </div>
 
         <label className="field"><span>Préparation, lien de recette… (facultatif)</span>

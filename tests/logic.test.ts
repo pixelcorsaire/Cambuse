@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availableLeftovers, freeSlotsAfter, lacking, leftoverSource, leftoversOf, maxPortions, portionsLeft, planNeeds, recipeNeeds, shoppingId, shoppingList, stockText, toBuy } from '../src/logic.ts';
+import { availableLeftovers, freeSlotsAfter, lacking, leftoverSource, leftoversOf, maxPortions, portionsLeft, planNeeds, recipeNeeds, shoppingId, shoppingList, stockText, toBuy, usedCategories } from '../src/logic.ts';
 import { fmtQty, mondayOf, parseQty, weekDays } from '../src/utils.ts';
 
 const sync = { updatedAt: 0, deleted: false, dirty: 0 as const };
@@ -134,4 +134,10 @@ test('export : seulement ce qui est en stock et se mange, classé par rayon', ()
   assert.match(text, /pour 1 personne,/);
   assert.doesNotMatch(text, /Vide|Éponges/);
   assert.equal(stockText([list[2], list[3]], 1), '');
+});
+
+test('catégories : seulement celles utilisées, les proposées d’abord', () => {
+  const r = (id: string, category?: string | null) => ({ ...rec(id, 1, {}), category });
+  assert.deepEqual(usedCategories([r('a', 'Zinzin'), r('b', 'Salades et bowls'), r('c', 'Pâtes'), r('d'), r('e', null), r('f', 'Pâtes'), r('g', 'Apéro')]),
+    ['Pâtes', 'Salades et bowls', 'Apéro', 'Zinzin']);
 });

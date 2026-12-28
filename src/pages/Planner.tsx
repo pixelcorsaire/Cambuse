@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Meal, Slot } from '../db';
-import { addLeftovers, cookMeal, copyPreviousWeek, getPeople, saveMeal, softDelete, uncookMeal, type Data } from '../data';
+import { addLeftovers, copyPreviousWeek, getPeople, saveMeal, softDelete, uncookMeal, type Data } from '../data';
+import { CategoryFilter, inCategory } from '../components/CategoryFilter';
+import { CookModal } from '../components/CookModal';
 import { ConfirmButton, Modal, PeopleStepper } from '../components/ui';
 import {
   availableLeftovers, byTime, freeSlotsAfter, isLeftover, lacking, leftoversOf, leftoverSource, planNeeds, portionsLeft, recipeNeeds, type Plan, type When,
@@ -16,12 +18,15 @@ export function Planner({ data, monday, setMonday }: { data: Data; monday: strin
   const days = weekDays(monday);
   const [adding, setAdding] = useState<{ date: string; slot: Slot } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [cookingId, setCookingId] = useState<string | null>(null);
 
   const plan = planNeeds(data.meals, data.recipeMap, data.ingredientMap.values(), today, FAR);
   const inWeek = (m: Meal, start: string) => m.date >= start && m.date <= addDays(start, 6);
   const meals = data.meals.filter((m) => inWeek(m, monday)).sort(byTime);
   const canCopy = !meals.length && monday >= thisMonday && data.meals.some((m) => inWeek(m, addDays(monday, -7)));
   const open = data.meals.find((m) => m.id === openId);
+  const cooking = data.meals.find((m) => m.id === cookingId);
+  const cookingRecipe = cooking?.recipeId ? data.recipeMap.get(cooking.recipeId) : undefined;
 
   return (
     <div className="page">
@@ -48,7 +53,7 @@ export function Planner({ data, monday, setMonday }: { data: Data; monday: strin
                 <div className="slot" key={s.id}>
                   <span className="slot-label">{s.label}</span>
                   <div className="slot-meals">
-                    {here.map((m) => <MealRow key={m.id} meal={m} data={data} plan={plan} today={today} onOpen={() => setOpenId(m.id)} />)}
+                    {here.map((m) => <MealRow key={m.id} meal={m} data={data} plan={plan} today={today} onOpen={() => setOpenId(m.id)} onCook={() => setCookingId(m.id)} />)}
                     {!here.length && <button className="slot-add" onClick={() => setAdding({ date, slot: s.id })}>+ Choisir un plat</button>}
                   </div>
                   {here.length > 0 && (
@@ -62,7 +67,8 @@ export function Planner({ data, monday, setMonday }: { data: Data; monday: strin
       </div>
 
       {adding && <MealPicker data={data} plan={plan} {...adding} onClose={() => setAdding(null)} />}
-      {open && <MealDetail key={open.id} meal={open} data={data} plan={plan} onClose={() => setOpenId(null)} />}
+      {open && <MealDetail key={open.id} meal={open} data={data} plan={plan} onClose={() => setOpenId(null)} onCook={() => { setOpenId(null); setCookingId(open.id); }} />}
+      {cooking && cookingRecipe && <CookModal key={cooking.id} meal={cooking} recipe={cookingRecipe} data={data} onClose={() => setCookingId(null)} />}
     </div>
   );
 }
@@ -95,7 +101,7 @@ function LeftoverSelect({ label, slots, value, none, onChange }: { label: string
 
 const missingText = (n: number) => (n ? `🛒 ${n} à acheter` : '✓ Tout est en stock');
 
-function MealRow({ meal, data, plan, today, onOpen }: { meal: Meal; data: Data; plan: Plan; today: string; onOpen: () => void }) {
+function MealRow({ meal, data, plan, today, onOpen, onCook }: { meal: Meal; data: Data; plan: Plan; today: string; onOpen: () => void; onCook: () => void }) {
   const recipe = meal.recipeId ? data.recipeMap.get(meal.recipeId) : undefined;
   const rest = isLeftover(meal);
   const due = recipe && !rest && !meal.cooked && meal.date <= today;
@@ -109,13 +115,14 @@ function MealRow({ meal, data, plan, today, onOpen }: { meal: Meal; data: Data; 
         <span className="meal-name"><span aria-hidden>{rest ? '🥡' : recipe?.icon ?? '📝'}</span> {rest && 'Restes : '}{recipe?.name ?? meal.label}</span>
         {recipe && <span className="meal-sub">{rest ? leftoverText(meal, data.meals) : `${portionsText(meal.servings)} · ${status}`}</span>}
       </button>
-      {due && <button className="btn small" onClick={() => void cookMeal(meal.id)}>Cuisiné</button>}
+      {due && <button className="btn small" onClick={onCook}>Cuisiné</button>}
     </div>
   );
 }
 
 function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Plan; date: string; slot: Slot; onClose: () => void }) {
   const [q, setQ] = useState('');
+  const [category, setCategory] = useState('');
   const people = getPeople();
   const [servings, setServings] = useState(people);
   /** Choix fait pour chaque portion de restes : un repas, ou null pour ne pas la prévoir. */
@@ -132,7 +139,7 @@ function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Pla
   });
   const leftovers = availableLeftovers({ date, slot }, data.meals, people);
   const list = data.recipes
-    .filter((r) => norm(r.name).includes(norm(q)))
+    .filter((r) => norm(r.name).includes(norm(q)) && inCategory(r, category))
     // Ce qui restera une fois les repas déjà prévus cuisinés : les plats faisables sans courses d'abord.
     .map((r) => ({ r, lack: lacking(r, servings, plan.remaining).length }))
     .sort((a, b) => a.lack - b.lack);
@@ -159,6 +166,8 @@ function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Pla
             value={w ? whenKey(w) : ''} onChange={(v) => setChosen((c) => ({ ...c, [i]: v }))} />
         ))}
         {q.trim() && <button className="btn" onClick={() => void add(null, q.trim())}>📝 Noter « {q.trim()} » sans ingrédients</button>}
+        <CategoryFilter recipes={data.recipes} value={category} onChange={setCategory} />
+        {category && !list.length && <p className="empty">Aucun plat dans cette catégorie.</p>}
         <ul className="tx-list">
           {list.map(({ r, lack }) => (
             <li key={r.id}>
@@ -178,7 +187,7 @@ function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Pla
   );
 }
 
-function MealDetail({ meal, data, plan, onClose }: { meal: Meal; data: Data; plan: Plan; onClose: () => void }) {
+function MealDetail({ meal, data, plan, onClose, onCook }: { meal: Meal; data: Data; plan: Plan; onClose: () => void; onCook: () => void }) {
   const recipe = meal.recipeId ? data.recipeMap.get(meal.recipeId) : undefined;
   const short = new Map(plan.perMeal.get(meal.id)?.map((l) => [l.ingredientId, l.qty]));
   const update = (patch: Partial<Meal>) => {
@@ -241,9 +250,9 @@ function MealDetail({ meal, data, plan, onClose }: { meal: Meal; data: Data; pla
             }} />
           {recipe && !rest && (meal.cooked
             ? <button className="btn" onClick={() => void uncookMeal(meal.id)}>Annuler « cuisiné »</button>
-            : <button className="btn primary" onClick={() => { void cookMeal(meal.id); onClose(); }}>C'est cuisiné</button>)}
+            : <button className="btn primary" onClick={onCook}>C'est cuisiné</button>)}
         </div>
-        {recipe && !rest && !meal.cooked && <p className="hint">« C'est cuisiné » retire ces ingrédients de ton stock.</p>}
+        {recipe && !rest && !meal.cooked && <p className="hint">« C'est cuisiné » te laisse corriger les quantités avant de les retirer du stock.</p>}
       </div>
     </Modal>
   );

@@ -72,6 +72,9 @@ create table if not exists public.cambuse_shopping (
   primary key (user_id, id)
 );
 
+-- Ajouts après la v1. Sans effet si la colonne existe déjà, et sans toucher aux données.
+alter table public.cambuse_recipes add column if not exists category text;
+
 do $$
 declare t text;
 begin

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import type { Recipe } from '../db';
 import { getPeople, type Data } from '../data';
+import { CategoryFilter, inCategory } from '../components/CategoryFilter';
 import { RecipeForm } from '../components/RecipeForm';
 import { lacking, maxPortions, planNeeds } from '../logic';
 import { norm, todayISO } from '../utils';
 
 export function RecipesPage({ data }: { data: Data }) {
   const [q, setQ] = useState('');
+  const [category, setCategory] = useState('');
   const [view, setView] = useState<'all' | 'ready'>('all');
   const [editing, setEditing] = useState<Recipe | 'new' | null>(null);
 
@@ -16,7 +18,7 @@ export function RecipesPage({ data }: { data: Data }) {
   const { remaining } = planNeeds(data.meals, data.recipeMap, data.ingredientMap.values(), todayISO(), '9999-12-31');
   const nameOf = (id: string) => data.ingredientMap.get(id)?.name;
 
-  const found = data.recipes.filter((r) => norm(r.name).includes(norm(q)));
+  const found = data.recipes.filter((r) => norm(r.name).includes(norm(q)) && inCategory(r, category));
   const ready = found.filter((r) => maxPortions(r, stock) >= people);
   const almost = found
     .map((r) => ({ r, lack: lacking(r, people, stock) }))
@@ -44,6 +46,7 @@ export function RecipesPage({ data }: { data: Data }) {
   return (
     <div className="page">
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un plat…" aria-label="Chercher un plat" />
+      <CategoryFilter recipes={data.recipes} value={category} onChange={setCategory} />
       <div className="segmented">
         <button className={view === 'all' ? 'on' : ''} aria-pressed={view === 'all'} onClick={() => setView('all')}>Tous ({found.length})</button>
         <button className={view === 'ready' ? 'on' : ''} aria-pressed={view === 'ready'} onClick={() => setView('ready')}>Faisables ({ready.length})</button>
@@ -53,7 +56,7 @@ export function RecipesPage({ data }: { data: Data }) {
         <section className="card">
           {found.length
             ? <ul className="tx-list">{found.map((r) => row(r, r.lines.map((l) => nameOf(l.ingredientId)).filter(Boolean).join(', ') || 'Aucun ingrédient'))}</ul>
-            : <p className="empty">{q ? 'Aucun plat ne correspond.' : 'Aucun plat pour le moment. Ajoute le premier avec le bouton +.'}</p>}
+            : <p className="empty">{q || category ? 'Aucun plat ne correspond.' : 'Aucun plat pour le moment. Ajoute le premier avec le bouton +.'}</p>}
         </section>
       )}
 

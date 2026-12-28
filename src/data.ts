@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Ingredient, type Line, type Meal, type Recipe, type ShoppingItem, type TableName } from './db';
-import { recipeNeeds, shoppingId, type ShoppingLine, type When } from './logic';
+import { shoppingId, type ShoppingLine, type When } from './logic';
 import { scheduleSync } from './sync';
 import { addDays, uid } from './utils';
 
@@ -92,14 +92,13 @@ export async function stepStock(id: string, delta: number) {
 
 // ---------- Repas ----------
 
-/** Marque le repas comme cuisiné et retire ses ingrédients du stock. */
-export async function cookMeal(id: string) {
-  await db.transaction('rw', db.meals, db.ingredients, db.recipes, async () => {
+/** Marque le repas comme cuisiné et retire du stock ce qui a été utilisé. */
+export async function cookMeal(id: string, lines: Line[]) {
+  await db.transaction('rw', db.meals, db.ingredients, async () => {
     const meal = await db.meals.get(id);
     if (!meal || meal.cooked) return;
-    const recipe = meal.recipeId ? await db.recipes.get(meal.recipeId) : undefined;
     const used: Line[] = [];
-    for (const l of recipe ? recipeNeeds(recipe, meal.servings) : []) {
+    for (const l of lines) {
       const moved = -(await moveStock(l.ingredientId, -l.qty));
       if (moved > 0) used.push({ ingredientId: l.ingredientId, qty: moved });
     }

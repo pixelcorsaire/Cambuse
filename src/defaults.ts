@@ -15,6 +15,12 @@ export const AISLES: Array<{ id: string; name: string; icon: string }> = [
   { id: 'autre', name: 'Autre', icon: '📦' },
 ];
 
+/** Catégories de plats proposées, dans l'ordre d'affichage. On peut en créer d'autres depuis la fiche d'un plat. */
+export const RECIPE_CATEGORIES = [
+  'Pâtes', 'Riz, semoule et céréales', 'Viandes et poissons', 'Quiches, gratins et œufs',
+  'Salades et bowls', 'Wraps et sandwichs', 'Soupes et plats mijotés', 'Desserts et encas',
+];
+
 /** id, nom, rayon, unité, taille d'un paquet */
 export const DEFAULT_INGREDIENTS: Array<[string, string, string, Unit, number | null]> = [
   ['ing-oignon', 'Oignons', 'legumes', 'pc', null],

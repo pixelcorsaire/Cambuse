@@ -1,5 +1,5 @@
 import type { Ingredient, Line, Meal, Recipe, ShoppingItem, Slot } from './db';
-import { AISLES } from './defaults.ts';
+import { AISLES, RECIPE_CATEGORIES } from './defaults.ts';
 import { addDays, fmtQty } from './utils.ts';
 
 /** Calculs purs (sans base de données ni écran), testés dans tests/logic.test.ts. */
@@ -104,6 +104,13 @@ export function planNeeds(
 /** Ingrédients qui manqueraient pour cuisiner ce plat avec le stock donné. */
 export const lacking = (recipe: Recipe, servings: number, stock: Map<string, number>) =>
   recipeNeeds(recipe, servings).filter((l) => l.qty > (stock.get(l.ingredientId) ?? 0));
+
+/** Catégories utilisées par ces plats : celles proposées d'abord, puis les tiennes par ordre alphabétique. */
+export function usedCategories(recipes: Recipe[]) {
+  const used = new Set(recipes.flatMap((r) => r.category || []));
+  const own = [...used].filter((c) => !RECIPE_CATEGORIES.includes(c)).sort((a, b) => a.localeCompare(b, 'fr'));
+  return [...RECIPE_CATEGORIES.filter((c) => used.has(c)), ...own];
+}
 
 /** Nombre de portions faisables avec ce stock (0 si le plat n'a pas d'ingrédients : on ne peut pas savoir). */
 export function maxPortions(recipe: Recipe, stock: Map<string, number>) {

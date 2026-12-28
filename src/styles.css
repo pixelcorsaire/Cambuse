@@ -279,3 +279,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 /* ---------- Export et plats faisables ---------- */
 .export-text { min-height: 45dvh; line-height: 1.45; }
 .tx-sub.wrap { white-space: normal; }
+
+/* ---------- Quantités utilisées ---------- */
+.line-stock { display: block; font-size: 0.78rem; color: var(--text-muted); }
