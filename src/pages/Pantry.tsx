@@ -5,7 +5,7 @@ import { AISLES } from '../defaults';
 import { IngredientForm } from '../components/IngredientForm';
 import { Modal, QtyInput } from '../components/ui';
 import { stockText } from '../logic';
-import { fmtQty, norm } from '../utils';
+import { dueLabel, fmtQty, norm, todayISO } from '../utils';
 
 /** Pas des boutons − et + : un paquet, une pièce, ou 100 g / 100 ml. */
 const stepOf = (i: Ingredient) => i.pack ?? (i.unit === 'pc' ? 1 : 100);
@@ -49,6 +49,7 @@ export function PantryPage({ data }: { data: Data }) {
                   <button className="stock-name" onClick={() => setEditing(i)} aria-label={`Modifier ${i.name}`}>
                     {i.name}
                     {i.stock < i.minStock && <span className="stock-low">sous le minimum ({fmtQty(i.minStock, i.unit)})</span>}
+                    {i.useBy && i.stock > 0 && <span className={`use-by${i.useBy < todayISO() ? ' late' : ''}`}>⏰ {i.useBy < todayISO() ? '' : 'à finir : '}{dueLabel(i.useBy, todayISO())}</span>}
                   </button>
                   <button className="icon-btn small" disabled={i.stock <= 0} aria-label={`Moins de ${i.name}`}
                     onClick={() => { touch(i.id); void stepStock(i.id, -stepOf(i)); }}>−</button>

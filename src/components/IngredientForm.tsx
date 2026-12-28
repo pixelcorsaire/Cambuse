@@ -2,24 +2,26 @@ import { useState } from 'react';
 import type { Ingredient, Unit } from '../db';
 import { saveIngredient, softDelete, type Data } from '../data';
 import { AISLES } from '../defaults';
-import { norm, parseQty, qtyToInput, uid, UNIT_LABELS } from '../utils';
+import { addDays, norm, parseQty, qtyToInput, todayISO, uid, UNIT_LABELS } from '../utils';
 import { ConfirmButton, Modal } from './ui';
 
 export function IngredientForm({
-  data, ingredient, defaultName = '', onClose, onSaved,
+  data, ingredient, defaultName = '', defaultUnit = 'g', onClose, onSaved,
 }: {
   data: Data;
   ingredient: Ingredient | null;
   defaultName?: string;
+  defaultUnit?: Unit;
   onClose: () => void;
   onSaved?: (id: string) => void;
 }) {
   const [name, setName] = useState(ingredient?.name ?? defaultName);
   const [aisle, setAisle] = useState(ingredient?.aisle ?? 'epicerie');
-  const [unit, setUnit] = useState<Unit>(ingredient?.unit ?? 'g');
+  const [unit, setUnit] = useState<Unit>(ingredient?.unit ?? defaultUnit);
   const [stock, setStock] = useState(ingredient ? qtyToInput(ingredient.stock) : '');
   const [pack, setPack] = useState(ingredient?.pack ? qtyToInput(ingredient.pack) : '');
   const [min, setMin] = useState(ingredient?.minStock ? qtyToInput(ingredient.minStock) : '');
+  const [useBy, setUseBy] = useState(ingredient?.useBy ?? '');
   const [error, setError] = useState('');
 
   const usedIn = ingredient ? data.recipes.filter((r) => r.lines.some((l) => l.ingredientId === ingredient.id)) : [];
@@ -34,7 +36,7 @@ export function IngredientForm({
     const [s, p, m] = [stock, pack, min].map((t) => (t.trim() ? parseQty(t, unit) : 0));
     if (s === null || p === null || m === null) return setError('Une des quantités est invalide');
     const id = ingredient?.id ?? uid();
-    await saveIngredient({ id, name: clean, aisle, unit, stock: s, pack: p || null, minStock: m });
+    await saveIngredient({ id, name: clean, aisle, unit, stock: s, pack: p || null, minStock: m, useBy: s > 0 && useBy ? useBy : null });
     onSaved?.(id);
     onClose();
   }
@@ -68,6 +70,16 @@ export function IngredientForm({
         <label className="field"><span>J'en ai chez moi ({u})</span>
           <input inputMode="decimal" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="0" />
         </label>
+        <div className="field">
+          <label className="field"><span>⏰ À finir avant le (facultatif)</span>
+            <input type="date" value={useBy} onChange={(e) => setUseBy(e.target.value)} />
+          </label>
+          <div className="chips">
+            <button type="button" className="btn small" onClick={() => setUseBy(addDays(todayISO(), 3))}>Ouvert : 3 jours</button>
+            <button type="button" className="btn small" onClick={() => setUseBy(addDays(todayISO(), 7))}>7 jours</button>
+            {useBy && <button type="button" className="btn small" onClick={() => setUseBy('')}>Pas de date</button>}
+          </div>
+        </div>
         <div className="row2">
           <label className="field"><span>Vendu par ({u})</span>
             <input inputMode="decimal" value={pack} onChange={(e) => setPack(e.target.value)} placeholder="ex. 500" />

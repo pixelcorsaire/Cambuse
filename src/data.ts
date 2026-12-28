@@ -77,16 +77,19 @@ export async function addLeftovers(recipeId: string, slots: When[]) {
 const round = (n: number) => Math.round(n * 100) / 100;
 
 export async function setStock(id: string, stock: number) {
-  await db.ingredients.update(id, { stock: Math.max(0, round(stock)), ...touch() });
+  await db.ingredients.update(id, { stock: Math.max(0, round(stock)), ...freshDate(await db.ingredients.get(id), stock), ...touch() });
   scheduleSync();
 }
 
+/** Un ingrédient qui était fini et qu'on rachète : l'ancienne date limite ne vaut plus. */
+const freshDate = (ing: Ingredient | undefined, stock: number) => (ing?.useBy && ing.stock <= 0 && stock > 0 ? { useBy: null } : {});
+
 /** Ajoute au stock (ou retire si négatif). Renvoie la variation réelle : le stock ne descend pas sous 0. */
-async function moveStock(id: string, delta: number) {
+async function moveStock(id: string, delta: number, undo = false) {
   const ing = await db.ingredients.get(id);
   if (!ing) return 0;
   const stock = Math.max(0, round(ing.stock + delta));
-  await db.ingredients.update(id, { stock, ...touch() });
+  await db.ingredients.update(id, { stock, ...(undo ? {} : freshDate(ing, stock)), ...touch() });
   return round(stock - ing.stock);
 }
 
@@ -117,7 +120,7 @@ export async function uncookMeal(id: string) {
   await db.transaction('rw', db.meals, db.ingredients, async () => {
     const meal = await db.meals.get(id);
     if (!meal?.cooked) return;
-    for (const l of meal.used) await moveStock(l.ingredientId, l.qty);
+    for (const l of meal.used) await moveStock(l.ingredientId, l.qty, true);
     await db.meals.update(id, { cooked: false, used: [], ...touch() });
   });
   scheduleSync();

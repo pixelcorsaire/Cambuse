@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import type { Meal, Slot } from '../db';
+import type { Ingredient, Meal, Slot } from '../db';
 import { addLeftovers, copyPreviousWeek, getPeople, saveMeal, softDelete, uncookMeal, type Data } from '../data';
 import { CategoryFilter, inCategory } from '../components/CategoryFilter';
 import { CookModal } from '../components/CookModal';
+import { IngredientForm } from '../components/IngredientForm';
 import { ConfirmButton, Modal, PeopleStepper } from '../components/ui';
 import {
-  availableLeftovers, byFavorite, byTime, freeSlotsAfter, isLeftover, lacking, leftoversOf, leftoverSource, planNeeds, portionsLeft, recipeNeeds, type Plan, type When,
+  availableLeftovers, byFavorite, byTime, finishable, finishes, freeSlotsAfter, isLeftover, lacking, leftoversOf, leftoverSource, plannedUse, planNeeds, portionsLeft, recipeNeeds, toFinish, type Plan, type When,
 } from '../logic';
-import { addDays, dayLabel, fmtQty, mondayOf, norm, todayISO, uid, weekDays, weekLabel, whenLabel } from '../utils';
+import { addDays, dayLabel, dueLabel, fmtQty, mondayOf, norm, todayISO, uid, weekDays, weekLabel, whenLabel } from '../utils';
 
 const SLOTS: Array<{ id: Slot; label: string }> = [{ id: 'lunch', label: 'Midi' }, { id: 'dinner', label: 'Soir' }];
 const FAR = '9999-12-31';
@@ -18,6 +19,7 @@ export function Planner({ data, monday, setMonday }: { data: Data; monday: strin
   const days = weekDays(monday);
   const [adding, setAdding] = useState<{ date: string; slot: Slot } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Ingredient | null>(null);
   const [cookingId, setCookingId] = useState<string | null>(null);
 
   const plan = planNeeds(data.meals, data.recipeMap, data.ingredientMap.values(), today, FAR);
@@ -42,6 +44,8 @@ export function Planner({ data, monday, setMonday }: { data: Data; monday: strin
       </div>
 
       {canCopy && <button className="btn" onClick={() => void copyPreviousWeek(monday)}>Reprendre les repas de la semaine d'avant</button>}
+
+      {monday === thisMonday && <FinishCard data={data} plan={plan} today={today} onOpen={setEditing} />}
 
       <div className="days">
         {days.map((date) => (
@@ -68,8 +72,42 @@ export function Planner({ data, monday, setMonday }: { data: Data; monday: strin
 
       {adding && <MealPicker data={data} plan={plan} {...adding} onClose={() => setAdding(null)} />}
       {open && <MealDetail key={open.id} meal={open} data={data} plan={plan} onClose={() => setOpenId(null)} onCook={() => { setOpenId(null); setCookingId(open.id); }} />}
+      {editing && <IngredientForm data={data} ingredient={editing} onClose={() => setEditing(null)} />}
       {cooking && cookingRecipe && <CookModal key={cooking.id} meal={cooking} recipe={cookingRecipe} data={data} onClose={() => setCookingId(null)} />}
     </div>
+  );
+}
+
+/** Rappel des ingrédients à finir, avec le repas qui les utilise ou des idées. */
+function FinishCard({ data, plan, today, onOpen }: { data: Data; plan: Plan; today: string; onOpen: (i: Ingredient) => void }) {
+  const items = toFinish(data.ingredients, today);
+  if (!items.length) return null;
+
+  function advice(i: Ingredient) {
+    if (i.useBy! < today) return 'À vérifier avant de l’utiliser. Si tu l’as jeté, remets son stock à 0.';
+    const meal = plannedUse(i, data.meals, data.recipeMap, today);
+    if (meal) return `✓ Prévu ${whenLabel(meal.date, meal.slot)} : ${data.recipeMap.get(meal.recipeId!)?.name}`;
+    const ideas = data.recipes.filter((r) => r.lines.some((l) => l.ingredientId === i.id))
+      .map((r) => ({ r, lack: lacking(r, getPeople(), plan.remaining).length }))
+      .sort((a, b) => a.lack - b.lack || byFavorite(a.r, b.r)).slice(0, 3);
+    return ideas.length ? `Idées : ${ideas.map(({ r }) => r.name).join(' · ')}` : 'Aucun de tes plats ne l’utilise.';
+  }
+
+  return (
+    <section className="card finish">
+      <h3>⏰ À finir vite</h3>
+      <ul>
+        {items.map((i) => (
+          <li key={i.id}>
+            <button className="finish-row" onClick={() => onOpen(i)}>
+              <span className="finish-name">{i.name} <span className="muted">{fmtQty(i.stock, i.unit)}</span></span>
+              <strong className={i.useBy! < today ? 'late' : ''}>{dueLabel(i.useBy!, today)}</strong>
+              <span className="finish-sub">{advice(i)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -138,11 +176,13 @@ function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Pla
     return w;
   });
   const leftovers = availableLeftovers({ date, slot }, data.meals, people);
+  const soon = finishable(data.ingredients, date, plan.remaining);
   const list = data.recipes
     .filter((r) => norm(r.name).includes(norm(q)) && inCategory(r, category))
     // Ce qui restera une fois les repas déjà prévus cuisinés : les plats faisables sans courses d'abord.
-    .map((r) => ({ r, lack: lacking(r, servings, plan.remaining).length }))
-    .sort((a, b) => a.lack - b.lack || byFavorite(a.r, b.r));
+    .map((r) => ({ r, lack: lacking(r, servings, plan.remaining).length, finish: finishes(r, soon) }))
+    // Ceux qui finissent un ingrédient passent devant, sauf s'il faut acheter presque tout le reste.
+    .sort((a, b) => Number(b.finish.length > 0 && b.lack <= 2) - Number(a.finish.length > 0 && a.lack <= 2) || a.lack - b.lack || byFavorite(a.r, b.r));
 
   async function add(recipeId: string | null, label: string) {
     await saveMeal({ id: uid(), date, slot, recipeId, label, servings, cooked: false, used: [] });
@@ -169,13 +209,14 @@ function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Pla
         <CategoryFilter recipes={data.recipes} value={category} onChange={setCategory} />
         {category && !list.length && <p className="empty">Aucun plat ne correspond.</p>}
         <ul className="tx-list">
-          {list.map(({ r, lack }) => (
+          {list.map(({ r, lack, finish }) => (
             <li key={r.id}>
               <button className="tx-row" onClick={() => void add(r.id, '')}>
                 <span className="tx-icon" aria-hidden>{r.icon}</span>
                 <span className="tx-main">
                   <span className="tx-title">{r.favorite && <span className="star-mark" title="Favori">★ </span>}{r.name}</span>
                   <span className={`tx-sub${lack ? '' : ' good'}`}>{r.lines.length ? missingText(lack) : 'Sans ingrédients'}</span>
+                  {finish.length > 0 && <span className="tx-sub finish-tag">⏰ Pour finir : {finish.map((i) => i.name).join(', ')}</span>}
                 </span>
               </button>
             </li>

@@ -2,14 +2,20 @@ import { useState } from 'react';
 import type { Recipe } from '../db';
 import { getPeople, setFavorite, type Data } from '../data';
 import { CategoryFilter, inCategory } from '../components/CategoryFilter';
+import { PasteRecipe } from '../components/PasteRecipe';
 import { RecipeForm } from '../components/RecipeForm';
-import { byFavorite, lacking, maxPortions, planNeeds } from '../logic';
+import { byFavorite, finishable, finishes, lacking, maxPortions, planNeeds } from '../logic';
+import type { ReadRecipe } from '../parseRecipe';
 import { norm, todayISO } from '../utils';
 
 export function RecipesPage({ data }: { data: Data }) {
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
   const [view, setView] = useState<'all' | 'ready'>('all');
+  const [pasting, setPasting] = useState(false);
+  /** Gardé tant qu'on reste sur l'écran, pour ajouter plusieurs recettes d'un même texte. */
+  const [pasted, setPasted] = useState('');
+  const [draft, setDraft] = useState<{ recipe: ReadRecipe; several: boolean } | null>(null);
   const [editing, setEditing] = useState<Recipe | 'new' | null>(null);
 
   const people = getPeople();
@@ -19,11 +25,13 @@ export function RecipesPage({ data }: { data: Data }) {
   const nameOf = (id: string) => data.ingredientMap.get(id)?.name;
 
   const found = data.recipes.filter((r) => norm(r.name).includes(norm(q)) && inCategory(r, category)).sort(byFavorite);
-  const ready = found.filter((r) => maxPortions(r, stock) >= people);
+  const soon = finishable(data.ingredients, todayISO(), remaining);
+  const finishFirst = (a: Recipe, b: Recipe) => Number(finishes(b, soon).length > 0) - Number(finishes(a, soon).length > 0);
+  const ready = found.filter((r) => maxPortions(r, stock) >= people).sort(finishFirst);
   const almost = found
     .map((r) => ({ r, lack: lacking(r, people, stock) }))
     .filter(({ lack }) => lack.length === 1 || lack.length === 2)
-    .sort((a, b) => a.lack.length - b.lack.length);
+    .sort((a, b) => a.lack.length - b.lack.length || finishFirst(a.r, b.r));
 
   function readyText(r: Recipe) {
     const n = maxPortions(r, stock);
@@ -38,6 +46,7 @@ export function RecipesPage({ data }: { data: Data }) {
         <span className="tx-main">
           <span className="tx-title">{r.name}</span>
           <span className={`tx-sub${good ? ' good' : ''}${view === 'ready' ? ' wrap' : ''}`}>{sub}</span>
+          {view === 'ready' && finishes(r, soon).length > 0 && <span className="tx-sub finish-tag">⏰ Pour finir : {finishes(r, soon).map((i) => i.name).join(', ')}</span>}
         </span>
       </button>
       <button className={`star${r.favorite ? ' on' : ''}`} aria-pressed={!!r.favorite} aria-label={`Favori : ${r.name}`}
@@ -53,6 +62,8 @@ export function RecipesPage({ data }: { data: Data }) {
         <button className={view === 'all' ? 'on' : ''} aria-pressed={view === 'all'} onClick={() => setView('all')}>Tous ({found.length})</button>
         <button className={view === 'ready' ? 'on' : ''} aria-pressed={view === 'ready'} onClick={() => setView('ready')}>Faisables ({ready.length})</button>
       </div>
+
+      <button className="btn" onClick={() => setPasting(true)}>📋 Coller une recette</button>
 
       {view === 'all' && (
         <section className="card">
@@ -80,6 +91,12 @@ export function RecipesPage({ data }: { data: Data }) {
       )}
 
       <button className="fab" onClick={() => setEditing('new')} aria-label="Ajouter un plat">+</button>
+      {pasting && (
+        <PasteRecipe data={data} text={pasted} onText={setPasted} onClose={() => setPasting(false)}
+          onPick={(recipe, several) => { setPasting(false); setDraft({ recipe, several }); }} />
+      )}
+      {draft && <RecipeForm data={data} recipe={null} draft={draft.recipe} onClose={() => { setPasting(draft.several); setDraft(null); }}
+        onSaved={() => { if (!draft.several) setPasted(''); }} />}
       {editing && <RecipeForm data={data} recipe={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </div>
   );

@@ -1,6 +1,6 @@
 import type { Ingredient, Line, Meal, Recipe, ShoppingItem, Slot } from './db';
 import { AISLES, RECIPE_CATEGORIES } from './defaults.ts';
-import { addDays, fmtQty } from './utils.ts';
+import { addDays, fmtQty, shortDate } from './utils.ts';
 
 /** Calculs purs (sans base de données ni écran), testés dans tests/logic.test.ts. */
 
@@ -105,6 +105,28 @@ export function planNeeds(
 export const lacking = (recipe: Recipe, servings: number, stock: Map<string, number>) =>
   recipeNeeds(recipe, servings).filter((l) => l.qty > (stock.get(l.ingredientId) ?? 0));
 
+// ---------- À finir vite ----------
+
+/** Nombre de jours avant la date limite où un ingrédient devient « à finir vite ». */
+const SOON = 7;
+
+/** Ingrédients en stock dont la date approche ou est dépassée, les plus urgents d'abord. */
+export const toFinish = (ingredients: Ingredient[], today: string) =>
+  ingredients.filter((i) => i.stock > 0 && i.useBy && i.useBy <= addDays(today, SOON)).sort((a, b) => a.useBy!.localeCompare(b.useBy!));
+
+/** Ceux qu'un repas à cette date aiderait à finir : pas périmés ce jour-là, et pas déjà réservés par d'autres repas. */
+export const finishable = (ingredients: Ingredient[], date: string, remaining: Map<string, number>) =>
+  new Map(toFinish(ingredients, date).filter((i) => i.useBy! >= date && (remaining.get(i.id) ?? 0) > 0).map((i) => [i.id, i]));
+
+/** Ingrédients à finir que ce plat utilise. */
+export const finishes = (recipe: Recipe, soon: Map<string, Ingredient>) =>
+  recipe.lines.flatMap((l) => (l.qty > 0 && soon.get(l.ingredientId)) || []);
+
+/** Premier repas prévu qui utilise cet ingrédient avant sa date limite. */
+export const plannedUse = (ing: Ingredient, meals: Meal[], recipes: Map<string, Recipe>, today: string) =>
+  meals.filter((m) => !m.cooked && !isLeftover(m) && m.date >= today && m.date <= (ing.useBy ?? today)
+    && m.recipeId && recipes.get(m.recipeId)?.lines.some((l) => l.ingredientId === ing.id)).sort(byTime)[0];
+
 /** Pour trier : les favoris d'abord. */
 export const byFavorite = (a: Recipe, b: Recipe) => Number(!!b.favorite) - Number(!!a.favorite);
 
@@ -122,20 +144,23 @@ export function maxPortions(recipe: Recipe, stock: Map<string, number>) {
   return Math.min(...perPortion.map((l) => Math.floor(((stock.get(l.ingredientId) ?? 0) * recipe.servings) / l.qty + 1e-9)));
 }
 
-/** Stock en texte, avec une demande de recettes, à coller dans une IA. */
+/** Stock en texte, avec une demande de recettes, à coller dans une IA. Le format demandé est celui que lit parseRecipe.ts. */
 export function stockText(ingredients: Ingredient[], people: number) {
   // « Maison et hygiène » ne se mange pas.
   const aisles = AISLES.filter((a) => a.id !== 'maison').flatMap((a) => {
     const rows = ingredients.filter((i) => i.aisle === a.id && i.stock > 0);
-    return rows.length ? [`${a.name} :\n${rows.map((i) => `- ${i.name} : ${fmtQty(i.stock, i.unit)}`).join('\n')}`] : [];
+    return rows.length ? [`${a.name} :\n${rows.map((i) => `- ${i.name} : ${fmtQty(i.stock, i.unit)}${i.useBy ? ` (à finir avant le ${shortDate(i.useBy)})` : ''}`).join('\n')}`] : [];
   });
   if (!aisles.length) return '';
   return [
     'Voici les ingrédients que j\'ai chez moi :',
     ...aisles,
-    `Propose-moi 5 recettes simples pour ${people} personne${people > 1 ? 's' : ''}, en utilisant surtout ces ingrédients. `
-      + 'Pour chaque recette, donne les quantités en grammes, millilitres ou pièces, les étapes de préparation, '
-      + 'et signale clairement les ingrédients qu\'il me manque.',
+    `Propose-moi 5 recettes simples pour ${people} personne${people > 1 ? 's' : ''}, en utilisant surtout ces ingrédients`
+      + `${ingredients.some((i) => i.stock > 0 && i.useBy) ? ', et d\'abord ceux à finir vite' : ''}. `
+      + 'Donne les quantités en grammes, millilitres ou pièces, reprends les noms de ma liste, '
+      + 'et écris « (à acheter) » après les ingrédients qu\'il me manque.',
+    `Écris chaque recette exactement comme ceci, sans tableau :\nTitre : nom du plat\nPour : ${people} personne${people > 1 ? 's' : ''}\n`
+      + 'Ingrédients :\n- 100 g de pâtes\nPréparation :\n1. Première étape',
   ].join('\n\n');
 }
 

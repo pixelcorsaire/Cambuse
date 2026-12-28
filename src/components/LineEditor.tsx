@@ -6,6 +6,8 @@ import { IngredientSearch } from './IngredientSearch';
 export interface DraftLine {
   id: string;
   qty: string;
+  /** Texte lu dans une recette collée, à comparer. */
+  read?: string;
 }
 
 /** Liste d'ingrédients avec leur quantité, et un champ pour en ajouter. */
@@ -21,8 +23,8 @@ export function LineEditor({ data, lines, onChange, onUnknown, showStock = false
             if (!ing) return null;
             return (
               <li key={l.id}>
-                <span className="line-name">{ing.name}{showStock && <span className="line-stock">En stock : {fmtQty(ing.stock, ing.unit)}</span>}</span>
-                <input className="line-qty" inputMode="decimal" value={l.qty} placeholder="0" autoFocus={!l.qty}
+                <span className="line-name">{ing.name}{showStock && <span className="line-stock">En stock : {fmtQty(ing.stock, ing.unit)}</span>}{l.read && <span className="line-stock">Lu : {l.read}</span>}</span>
+                <input className="line-qty" inputMode="decimal" value={l.qty} placeholder="0" autoFocus={!l.qty && !l.read}
                   aria-label={`Quantité de ${ing.name}`}
                   onChange={(e) => onChange(lines.map((x) => (x.id === l.id ? { ...x, qty: e.target.value } : x)))} />
                 <span className="line-unit muted">{ing.unit === 'pc' ? 'pce' : ing.unit}</span>

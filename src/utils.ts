@@ -29,6 +29,17 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const dayLabel = (iso: string) =>
   cap(toDate(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }));
 
+/** "demain", "jeudi", "12 janv."… pour une date limite. */
+export function dueLabel(iso: string, today: string) {
+  if (iso < today) return 'date dépassée';
+  if (iso === today) return 'aujourd’hui';
+  if (iso === addDays(today, 1)) return 'demain';
+  return toDate(iso).toLocaleDateString('fr-FR', iso < addDays(today, 7) ? { weekday: 'long' } : { day: 'numeric', month: 'short' });
+}
+
+/** "31/12" */
+export const shortDate = (iso: string) => iso.split('-').slice(1).reverse().join('/');
+
 /** "jeudi midi" */
 export const whenLabel = (iso: string, slot: 'lunch' | 'dinner') =>
   `${toDate(iso).toLocaleDateString('fr-FR', { weekday: 'long' })} ${slot === 'lunch' ? 'midi' : 'soir'}`;

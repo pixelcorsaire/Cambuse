@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availableLeftovers, byFavorite, freeSlotsAfter, lacking, leftoverSource, leftoversOf, maxPortions, portionsLeft, planNeeds, recipeNeeds, shoppingId, shoppingList, stockText, toBuy, usedCategories } from '../src/logic.ts';
+import { availableLeftovers, byFavorite, finishable, finishes, freeSlotsAfter, lacking, leftoverSource, leftoversOf, maxPortions, plannedUse, portionsLeft, planNeeds, recipeNeeds, shoppingId, shoppingList, stockText, toBuy, toFinish, usedCategories } from '../src/logic.ts';
 import { fmtQty, mondayOf, parseQty, weekDays } from '../src/utils.ts';
 
 const sync = { updatedAt: 0, deleted: false, dirty: 0 as const };
@@ -145,4 +145,34 @@ test('catégories : seulement celles utilisées, les proposées d’abord', () =
 test('favoris en tête, sans changer l’ordre du reste', () => {
   const r = (id: string, favorite?: boolean | null) => ({ ...rec(id, 1, {}), favorite });
   assert.deepEqual([r('a'), r('b', true), r('c', null), r('d', false), r('e', true)].sort(byFavorite).map((x) => x.id), ['b', 'e', 'a', 'c', 'd']);
+});
+
+test('à finir vite : dates proches ou dépassées, seulement si en stock', () => {
+  const list = [
+    ing('jambon', 2, { useBy: '2026-12-30' }), ing('creme', 200, { useBy: '2026-12-27' }), ing('riz', 500, { useBy: '2027-03-01' }),
+    ing('fini', 0, { useBy: '2026-12-29' }), ing('pates', 500), ing('limite', 1, { useBy: '2027-01-04' }),
+  ];
+  const ids = (l: Iterable<{ id: string }>) => [...l].map((i) => i.id);
+  assert.deepEqual(ids(toFinish(list, '2026-12-28')), ['creme', 'jambon', 'limite']);
+  // Un repas du 31 n'aide plus à finir le jambon du 30 ; un ingrédient déjà réservé non plus.
+  const all = new Map(list.map((i) => [i.id, i.stock]));
+  assert.deepEqual(ids(finishable(list, '2026-12-28', all).values()), ['jambon', 'limite']);
+  assert.deepEqual(ids(finishable(list, '2026-12-31', all).values()), ['limite']);
+  assert.deepEqual(ids(finishable(list, '2026-12-28', new Map([['jambon', 0], ['limite', 1]])).values()), ['limite']);
+  assert.deepEqual(ids(finishes(rec('x', 1, { pates: 1, jambon: 1 }), finishable(list, '2026-12-28', all))), ['jambon']);
+});
+
+test('à finir vite : le repas prévu qui l’utilise à temps', () => {
+  const jambon = ing('jambon', 2, { useBy: '2026-12-30' });
+  const book = new Map([['x', rec('x', 1, { jambon: 1 })]]);
+  const at = (id: string, date: string, o = {}) => ({ id, date, slot: 'dinner' as const, recipeId: 'x', label: '', servings: 1, cooked: false, used: [], ...sync, ...o });
+  assert.equal(plannedUse(jambon, [at('tard', '2026-12-31'), at('restes', '2026-12-29', { servings: 0 }), at('cuit', '2026-12-28', { cooked: true })], book, '2026-12-28'), undefined);
+  assert.equal(plannedUse(jambon, [at('b', '2026-12-30'), at('a', '2026-12-29')], book, '2026-12-28')?.id, 'a');
+});
+
+test('export : signale ce qu’il faut finir et demande le format relu par l’appli', () => {
+  const text = stockText([ing('Jambon', 2, { aisle: 'viande', unit: 'pc', useBy: '2026-12-30' })], 1);
+  assert.match(text, /- Jambon : 2 \(à finir avant le 30\/12\)/);
+  assert.match(text, /d'abord ceux à finir vite/);
+  assert.match(text, /Titre : nom du plat\nPour : 1 personne\nIngrédients :/);
 });

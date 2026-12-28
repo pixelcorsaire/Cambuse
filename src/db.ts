@@ -26,6 +26,8 @@ export interface Ingredient extends SyncFields {
   pack: number | null;
   /** Quantité à toujours avoir chez soi (0 = aucune). */
   minStock: number;
+  /** À finir avant cette date (AAAA-MM-JJ) : paquet ouvert ou date limite. Absent ou null = pas de date. */
+  useBy?: string | null;
 }
 
 export interface Line {
