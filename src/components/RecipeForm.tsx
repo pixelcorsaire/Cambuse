@@ -43,7 +43,7 @@ export function RecipeForm({ data, recipe, onClose }: { data: Data; recipe: Reci
     const typed = newCategory?.trim() ?? category;
     // « pates » reprend la catégorie « Pâtes » au lieu d'en créer une deuxième.
     const finalCategory = categories.find((c) => norm(c) === norm(typed)) ?? typed;
-    await saveRecipe({ id: recipe?.id ?? uid(), name: name.trim(), icon: icon.trim() || '🍽️', servings, lines: parsed, notes: notes.trim(), category: finalCategory || null });
+    await saveRecipe({ id: recipe?.id ?? uid(), name: name.trim(), icon: icon.trim() || '🍽️', servings, lines: parsed, notes: notes.trim(), category: finalCategory || null, favorite: recipe?.favorite ?? false });
     onClose();
   }
 

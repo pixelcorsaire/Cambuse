@@ -105,6 +105,9 @@ export function planNeeds(
 export const lacking = (recipe: Recipe, servings: number, stock: Map<string, number>) =>
   recipeNeeds(recipe, servings).filter((l) => l.qty > (stock.get(l.ingredientId) ?? 0));
 
+/** Pour trier : les favoris d'abord. */
+export const byFavorite = (a: Recipe, b: Recipe) => Number(!!b.favorite) - Number(!!a.favorite);
+
 /** Catégories utilisées par ces plats : celles proposées d'abord, puis les tiennes par ordre alphabétique. */
 export function usedCategories(recipes: Recipe[]) {
   const used = new Set(recipes.flatMap((r) => r.category || []));

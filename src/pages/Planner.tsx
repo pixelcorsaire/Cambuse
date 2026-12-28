@@ -5,7 +5,7 @@ import { CategoryFilter, inCategory } from '../components/CategoryFilter';
 import { CookModal } from '../components/CookModal';
 import { ConfirmButton, Modal, PeopleStepper } from '../components/ui';
 import {
-  availableLeftovers, byTime, freeSlotsAfter, isLeftover, lacking, leftoversOf, leftoverSource, planNeeds, portionsLeft, recipeNeeds, type Plan, type When,
+  availableLeftovers, byFavorite, byTime, freeSlotsAfter, isLeftover, lacking, leftoversOf, leftoverSource, planNeeds, portionsLeft, recipeNeeds, type Plan, type When,
 } from '../logic';
 import { addDays, dayLabel, fmtQty, mondayOf, norm, todayISO, uid, weekDays, weekLabel, whenLabel } from '../utils';
 
@@ -142,7 +142,7 @@ function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Pla
     .filter((r) => norm(r.name).includes(norm(q)) && inCategory(r, category))
     // Ce qui restera une fois les repas déjà prévus cuisinés : les plats faisables sans courses d'abord.
     .map((r) => ({ r, lack: lacking(r, servings, plan.remaining).length }))
-    .sort((a, b) => a.lack - b.lack);
+    .sort((a, b) => a.lack - b.lack || byFavorite(a.r, b.r));
 
   async function add(recipeId: string | null, label: string) {
     await saveMeal({ id: uid(), date, slot, recipeId, label, servings, cooked: false, used: [] });
@@ -167,14 +167,14 @@ function MealPicker({ data, plan, date, slot, onClose }: { data: Data; plan: Pla
         ))}
         {q.trim() && <button className="btn" onClick={() => void add(null, q.trim())}>📝 Noter « {q.trim()} » sans ingrédients</button>}
         <CategoryFilter recipes={data.recipes} value={category} onChange={setCategory} />
-        {category && !list.length && <p className="empty">Aucun plat dans cette catégorie.</p>}
+        {category && !list.length && <p className="empty">Aucun plat ne correspond.</p>}
         <ul className="tx-list">
           {list.map(({ r, lack }) => (
             <li key={r.id}>
               <button className="tx-row" onClick={() => void add(r.id, '')}>
                 <span className="tx-icon" aria-hidden>{r.icon}</span>
                 <span className="tx-main">
-                  <span className="tx-title">{r.name}</span>
+                  <span className="tx-title">{r.favorite && <span className="star-mark" title="Favori">★ </span>}{r.name}</span>
                   <span className={`tx-sub${lack ? '' : ' good'}`}>{r.lines.length ? missingText(lack) : 'Sans ingrédients'}</span>
                 </span>
               </button>

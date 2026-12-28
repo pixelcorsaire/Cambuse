@@ -52,6 +52,11 @@ export async function saveRecipe(r: Editable<Recipe>) {
   scheduleSync();
 }
 
+export async function setFavorite(id: string, favorite: boolean) {
+  await db.recipes.update(id, { favorite, ...touch() });
+  scheduleSync();
+}
+
 export async function saveMeal(m: Editable<Meal>) {
   await db.meals.put({ ...m, ...stamp() });
   scheduleSync();

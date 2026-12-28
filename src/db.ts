@@ -42,6 +42,8 @@ export interface Recipe extends SyncFields {
   notes: string;
   /** Nom de la catégorie ; absent ou null = sans catégorie. */
   category?: string | null;
+  /** Absent ou null = pas favori. */
+  favorite?: boolean | null;
 }
 
 export interface Meal extends SyncFields {

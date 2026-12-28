@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { Recipe } from '../db';
-import { getPeople, type Data } from '../data';
+import { getPeople, setFavorite, type Data } from '../data';
 import { CategoryFilter, inCategory } from '../components/CategoryFilter';
 import { RecipeForm } from '../components/RecipeForm';
-import { lacking, maxPortions, planNeeds } from '../logic';
+import { byFavorite, lacking, maxPortions, planNeeds } from '../logic';
 import { norm, todayISO } from '../utils';
 
 export function RecipesPage({ data }: { data: Data }) {
@@ -18,7 +18,7 @@ export function RecipesPage({ data }: { data: Data }) {
   const { remaining } = planNeeds(data.meals, data.recipeMap, data.ingredientMap.values(), todayISO(), '9999-12-31');
   const nameOf = (id: string) => data.ingredientMap.get(id)?.name;
 
-  const found = data.recipes.filter((r) => norm(r.name).includes(norm(q)) && inCategory(r, category));
+  const found = data.recipes.filter((r) => norm(r.name).includes(norm(q)) && inCategory(r, category)).sort(byFavorite);
   const ready = found.filter((r) => maxPortions(r, stock) >= people);
   const almost = found
     .map((r) => ({ r, lack: lacking(r, people, stock) }))
@@ -32,7 +32,7 @@ export function RecipesPage({ data }: { data: Data }) {
   }
 
   const row = (r: Recipe, sub: string, good = false) => (
-    <li key={r.id}>
+    <li key={r.id} className="recipe-row">
       <button className="tx-row" onClick={() => setEditing(r)}>
         <span className="tx-icon" aria-hidden>{r.icon}</span>
         <span className="tx-main">
@@ -40,6 +40,8 @@ export function RecipesPage({ data }: { data: Data }) {
           <span className={`tx-sub${good ? ' good' : ''}${view === 'ready' ? ' wrap' : ''}`}>{sub}</span>
         </span>
       </button>
+      <button className={`star${r.favorite ? ' on' : ''}`} aria-pressed={!!r.favorite} aria-label={`Favori : ${r.name}`}
+        onClick={() => void setFavorite(r.id, !r.favorite)}>{r.favorite ? '★' : '☆'}</button>
     </li>
   );
 

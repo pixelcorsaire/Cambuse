@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availableLeftovers, freeSlotsAfter, lacking, leftoverSource, leftoversOf, maxPortions, portionsLeft, planNeeds, recipeNeeds, shoppingId, shoppingList, stockText, toBuy, usedCategories } from '../src/logic.ts';
+import { availableLeftovers, byFavorite, freeSlotsAfter, lacking, leftoverSource, leftoversOf, maxPortions, portionsLeft, planNeeds, recipeNeeds, shoppingId, shoppingList, stockText, toBuy, usedCategories } from '../src/logic.ts';
 import { fmtQty, mondayOf, parseQty, weekDays } from '../src/utils.ts';
 
 const sync = { updatedAt: 0, deleted: false, dirty: 0 as const };
@@ -140,4 +140,9 @@ test('catégories : seulement celles utilisées, les proposées d’abord', () =
   const r = (id: string, category?: string | null) => ({ ...rec(id, 1, {}), category });
   assert.deepEqual(usedCategories([r('a', 'Zinzin'), r('b', 'Salades et bowls'), r('c', 'Pâtes'), r('d'), r('e', null), r('f', 'Pâtes'), r('g', 'Apéro')]),
     ['Pâtes', 'Salades et bowls', 'Apéro', 'Zinzin']);
+});
+
+test('favoris en tête, sans changer l’ordre du reste', () => {
+  const r = (id: string, favorite?: boolean | null) => ({ ...rec(id, 1, {}), favorite });
+  assert.deepEqual([r('a'), r('b', true), r('c', null), r('d', false), r('e', true)].sort(byFavorite).map((x) => x.id), ['b', 'e', 'a', 'c', 'd']);
 });

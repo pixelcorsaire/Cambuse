@@ -17,7 +17,7 @@ export const AISLES: Array<{ id: string; name: string; icon: string }> = [
 
 /** Catégories de plats proposées, dans l'ordre d'affichage. On peut en créer d'autres depuis la fiche d'un plat. */
 export const RECIPE_CATEGORIES = [
-  'Pâtes', 'Riz, semoule et céréales', 'Viandes et poissons', 'Quiches, gratins et œufs',
+  'Pâtes', 'Riz, semoule et céréales', 'Viandes et volailles', 'Poissons', 'Quiches, gratins et œufs',
   'Salades et bowls', 'Wraps et sandwichs', 'Soupes et plats mijotés', 'Desserts et encas',
 ];
 

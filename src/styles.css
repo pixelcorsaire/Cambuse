@@ -282,3 +282,11 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 /* ---------- Quantités utilisées ---------- */
 .line-stock { display: block; font-size: 0.78rem; color: var(--text-muted); }
+
+/* ---------- Favoris ---------- */
+.recipe-row { display: flex; align-items: center; }
+.recipe-row .tx-row { flex: 1; min-width: 0; }
+.tx-list .recipe-row + .recipe-row { border-top: 1px solid var(--border); }
+.tx-list .recipe-row + .recipe-row .tx-row { border-top: 0; }
+.star { flex: none; width: 44px; height: 44px; border: 0; background: none; font-size: 1.35rem; line-height: 1; color: var(--text-muted); }
+.star.on, .star-mark { color: #e0a422; }
